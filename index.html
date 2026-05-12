@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WebP Forge — Bulk Image Converter</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Archivo:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+  <style>
+    :root {
+      --bg:              #07070a;
+      --bg-2:            #0d0d12;
+      --bg-3:            #131318;
+      --bg-4:            #1a1a22;
+      --border:          #222230;
+      --border-bright:   #32324a;
+      --text:            #eeeaf8;
+      --text-dim:        #7a7a9a;
+      --text-muted:      #3a3a55;
+      --amber:           #f0b030;
+      --amber-soft:      #c88820;
+      --amber-glow:      rgba(240, 176, 48, 0.12);
+      --amber-glow2:     rgba(240, 176, 48, 0.06);
+      --violet:          #8b6fff;
+      --green:           #3dd68c;
+      --green-dim:       #1a5c3a;
+      --red:             #f87171;
+      --font-display:    'Archivo Black', sans-serif;
+      --font-mono:       'Space Mono', monospace;
+      --font-body:       'Archivo', sans-serif;
+      --radius:          10px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 14px;
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    /* Ambient background */
+    body::before {
+      content: '';
+      position: fixed;
+      top: -40%;
+      left: -20%;
+      width: 80vw;
+      height: 80vw;
+      background: radial-gradient(ellipse, rgba(139, 111, 255, 0.04) 0%, transparent 65%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::after {
+      content: '';
+      position: fixed;
+      bottom: -30%;
+      right: -10%;
+      width: 60vw;
+      height: 60vw;
+      background: radial-gradient(ellipse, rgba(240, 176, 48, 0.05) 0%, transparent 65%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 0 28px;
+    }
+
+    /* ─── Header ───────────────────────────────────────────── */
+    .header {
+      padding: 36px 0 28px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 28px;
+      gap: 16px;
+    }
+
+    .logo { display: flex; flex-direction: column; gap: 4px; }
+
+    .logo-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--amber);
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+    }
+
+    .logo-title {
+      font-family: var(--font-display);
+      font-size: 36px;
+      line-height: 1;
+      letter-spacing: -0.025em;
+      color: var(--text);
+    }
+
+    .logo-title .accent { color: var(--amber); }
+
+    .header-badge {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--bg-3);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 14px;
+    }
+
+    .badge-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: blink 2.5s ease-in-out infinite;
+    }
+
+    @keyframes blink {
+      0%, 80%, 100% { opacity: 1; }
+      40%           { opacity: 0.3; }
+    }
+
+    .badge-text {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      letter-spacing: 0.06em;
+    }
+
+    /* ─── Toolbar ──────────────────────────────────────────── */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+
+    .quality-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-3);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 16px;
+    }
+
+    .quality-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 130px;
+      height: 3px;
+      background: var(--border-bright);
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: var(--amber);
+      cursor: pointer;
+      box-shadow: 0 0 0 3px var(--amber-glow2), 0 0 10px var(--amber-soft);
+      transition: box-shadow 0.2s;
+    }
+    input[type="range"]:hover::-webkit-slider-thumb {
+      box-shadow: 0 0 0 5px var(--amber-glow), 0 0 14px var(--amber);
+    }
+
+    .quality-readout {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+    }
+    .quality-number {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--amber);
+      min-width: 32px;
+    }
+    .quality-pct {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--amber-soft);
+    }
+    .quality-tag {
+      font-family: var(--font-mono);
+      font-size: 8px;
+      letter-spacing: 0.14em;
+      padding: 2px 6px;
+      border-radius: 3px;
+      background: rgba(61, 214, 140, 0.1);
+      border: 1px solid var(--green-dim);
+      color: var(--green);
+      opacity: 0;
+      transform: scale(0.8);
+      transition: opacity 0.25s, transform 0.25s;
+    }
+    .quality-tag.show { opacity: 1; transform: scale(1); }
+
+    .spacer { flex: 1 1 auto; min-width: 8px; }
+
+    /* Buttons */
+    .btn {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 9px 18px;
+      border-radius: 7px;
+      border: 1px solid;
+      cursor: pointer;
+      transition: all 0.18s;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      line-height: 1;
+    }
+    .btn:disabled { opacity: 0.28; cursor: not-allowed; pointer-events: none; }
+    .btn svg { flex-shrink: 0; }
+
+    .btn-convert {
+      background: var(--amber);
+      border-color: var(--amber);
+      color: #0a0800;
+    }
+    .btn-convert:not(:disabled):hover {
+      background: #f8c040;
+      border-color: #f8c040;
+      box-shadow: 0 0 24px var(--amber-glow), 0 4px 12px rgba(0,0,0,0.4);
+      transform: translateY(-1px);
+    }
+    .btn-convert:not(:disabled):active { transform: translateY(0); }
+
+    .btn-zip {
+      background: transparent;
+      border-color: var(--green-dim);
+      color: var(--green);
+    }
+    .btn-zip:not(:disabled):hover {
+      background: rgba(61, 214, 140, 0.08);
+      border-color: var(--green);
+      box-shadow: 0 0 18px rgba(61, 214, 140, 0.12);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border-color: var(--border);
+      color: var(--text-muted);
+    }
+    .btn-ghost:not(:disabled):hover {
+      border-color: var(--red);
+      color: var(--red);
+    }
+
+    /* ─── Stats strip ──────────────────────────────────────── */
+    .stats-strip {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      background: var(--bg-3);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .stat-cell {
+      padding: 8px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      border-right: 1px solid var(--border);
+    }
+    .stat-cell:last-child { border-right: none; }
+
+    .stat-val {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      transition: color 0.3s;
+    }
+    .stat-val.highlight { color: var(--green); }
+
+    .stat-lbl {
+      font-family: var(--font-mono);
+      font-size: 8px;
+      color: var(--text-muted);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    /* ─── Global progress bar ─────────────────────────────── */
+    .global-progress {
+      height: 2px;
+      background: var(--border);
+      border-radius: 1px;
+      margin-bottom: 22px;
+      overflow: hidden;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .global-progress.active { opacity: 1; }
+    .global-progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--amber-soft), var(--amber), #ffd060);
+      border-radius: 1px;
+      transition: width 0.35s cubic-bezier(.25,.8,.25,1);
+      width: 0%;
+      position: relative;
+    }
+    .global-progress-fill::after {
+      content: '';
+      position: absolute;
+      right: 0;
+      top: 50%;
+      transform: translate(50%, -50%);
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 8px var(--amber);
+    }
+
+    /* ─── Drop Zone ───────────────────────────────────────── */
+    .dropzone {
+      border: 1.5px dashed var(--border-bright);
+      border-radius: 14px;
+      padding: 52px 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      transition: border-color 0.25s, background 0.25s;
+      background: var(--bg-2);
+      margin-bottom: 28px;
+      position: relative;
+      overflow: hidden;
+      text-align: center;
+    }
+
+    .dropzone-glow {
+      position: absolute;
+      bottom: -60px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 60%;
+      height: 120px;
+      background: radial-gradient(ellipse, var(--amber-glow) 0%, transparent 70%);
+      opacity: 0;
+      transition: opacity 0.35s;
+      pointer-events: none;
+    }
+
+    .dropzone:hover .dropzone-glow,
+    .dropzone.drag-over .dropzone-glow { opacity: 1; }
+
+    .dropzone:hover,
+    .dropzone.drag-over {
+      border-color: var(--amber-soft);
+      background: var(--bg-3);
+    }
+    .dropzone.drag-over {
+      border-color: var(--amber);
+      border-style: solid;
+    }
+
+    .dz-icon {
+      width: 52px; height: 52px;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 14px;
+      background: var(--bg-4);
+      border: 1px solid var(--border-bright);
+      color: var(--amber-soft);
+      transition: color 0.25s, transform 0.3s, border-color 0.25s;
+      position: relative; z-index: 1;
+    }
+    .dropzone:hover .dz-icon,
+    .dropzone.drag-over .dz-icon {
+      color: var(--amber);
+      transform: translateY(-4px);
+      border-color: var(--amber-soft);
+    }
+
+    .dz-title {
+      font-family: var(--font-display);
+      font-size: 20px;
+      color: var(--text);
+      position: relative; z-index: 1;
+    }
+
+    .dz-sub {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-dim);
+      position: relative; z-index: 1;
+    }
+
+    .dz-formats {
+      display: flex; gap: 6px; flex-wrap: wrap;
+      justify-content: center;
+      margin-top: 6px;
+      position: relative; z-index: 1;
+    }
+
+    .fmt-tag {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      padding: 3px 9px;
+      border-radius: 4px;
+      background: var(--bg-4);
+      border: 1px solid var(--border-bright);
+      color: var(--text-muted);
+    }
+
+    #fileInput { display: none; }
+
+    /* ─── Grid section ─────────────────────────────────────── */
+    #gridSection { display: none; }
+
+    .grid-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .grid-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+    }
+
+    .grid-count {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--amber);
+      letter-spacing: 0.05em;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 10px;
+      margin-bottom: 32px;
+    }
+
+    /* ─── Card ─────────────────────────────────────────────── */
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.97); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .card {
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      transition: border-color 0.25s, transform 0.2s, box-shadow 0.25s;
+      position: relative;
+      animation: cardIn 0.32s cubic-bezier(.22,.68,0,1.2) backwards;
+    }
+    .card:hover {
+      border-color: var(--border-bright);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 24px rgba(0,0,0,0.35);
+    }
+    .card.status-converting {
+      border-color: var(--amber-soft);
+      box-shadow: 0 0 16px var(--amber-glow2);
+    }
+    .card.status-done {
+      border-color: rgba(61, 214, 140, 0.25);
+    }
+    .card.status-done:hover {
+      box-shadow: 0 6px 24px rgba(0,0,0,0.35), 0 0 20px rgba(61, 214, 140, 0.06);
+    }
+    .card.status-error {
+      border-color: rgba(248, 113, 113, 0.25);
+    }
+
+    .card-thumb-wrap {
+      width: 100%;
+      aspect-ratio: 4/3;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-4);
+    }
+
+    .card-thumb {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.35s;
+    }
+    .card:hover .card-thumb { transform: scale(1.03); }
+
+    /* Converting spinner overlay */
+    .card-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(7, 7, 10, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.2s;
+      backdrop-filter: blur(2px);
+      pointer-events: none;
+    }
+    .card.status-converting .card-overlay { opacity: 1; }
+
+    .spinner {
+      width: 36px; height: 36px;
+    }
+    .spinner-track {
+      fill: none;
+      stroke: rgba(240,176,48,0.2);
+      stroke-width: 3;
+    }
+    .spinner-fill {
+      fill: none;
+      stroke: var(--amber);
+      stroke-width: 3;
+      stroke-linecap: round;
+      stroke-dasharray: 80 25;
+      transform-origin: center;
+      animation: rotate 0.9s linear infinite;
+    }
+    @keyframes rotate {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+
+    /* Done checkmark overlay (flash) */
+    .card-done-flash {
+      position: absolute;
+      inset: 0;
+      background: rgba(61, 214, 140, 0.12);
+      display: flex; align-items: center; justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s;
+    }
+    .card.just-done .card-done-flash { opacity: 1; }
+
+    .card-body { padding: 10px 12px 4px; }
+
+    .card-name {
+      font-family: var(--font-body);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 6px;
+    }
+
+    .card-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .card-sizes {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--text-dim);
+      white-space: nowrap;
+    }
+    .size-arrow { color: var(--border-bright); margin: 0 3px; }
+    .size-new   { color: var(--green); }
+
+    /* Status chip */
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 8.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 20px;
+      border: 1px solid;
+      white-space: nowrap;
+      transition: all 0.25s;
+    }
+    .status-dot {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .chip-queued    { color: var(--text-muted); border-color: var(--border); background: transparent; }
+    .chip-queued    .status-dot { background: var(--text-muted); }
+    .chip-converting { color: var(--amber); border-color: rgba(240,176,48,0.3); background: var(--amber-glow2); }
+    .chip-converting .status-dot {
+      background: var(--amber);
+      animation: chipPulse 0.9s ease-in-out infinite;
+    }
+    @keyframes chipPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.4; transform: scale(1.5); }
+    }
+    .chip-done  { color: var(--green); border-color: rgba(61,214,140,0.3); background: rgba(61,214,140,0.06); }
+    .chip-done  .status-dot { background: var(--green); }
+    .chip-error { color: var(--red);   border-color: rgba(248,113,113,0.3); background: rgba(248,113,113,0.06); }
+    .chip-error .status-dot { background: var(--red); }
+
+    /* Savings badge */
+    .savings-badge {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      padding: 2px 7px 3px;
+      border-radius: 4px;
+      margin-top: 5px;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.3s 0.1s, transform 0.3s 0.1s;
+    }
+    .savings-badge.show { opacity: 1; transform: translateY(0); }
+    .savings-pos { background: rgba(61,214,140,0.1); color: var(--green); }
+    .savings-neg { background: rgba(248,113,113,0.08); color: var(--red); }
+
+    /* Card footer / download */
+    .card-foot {
+      padding: 8px 12px 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .btn-dl-card {
+      font-family: var(--font-mono);
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 5px;
+      border: 1px solid var(--green-dim);
+      color: var(--green);
+      background: transparent;
+      cursor: pointer;
+      transition: all 0.2s;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .card.status-done .btn-dl-card {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .btn-dl-card:hover {
+      background: rgba(61,214,140,0.1);
+      border-color: var(--green);
+    }
+
+    /* ─── Footer ───────────────────────────────────────────── */
+    .footer {
+      padding: 22px 0;
+      border-top: 1px solid var(--border);
+      margin-top: auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .footer-text {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+    }
+    .footer-text strong { color: var(--text-dim); }
+
+    /* ─── Scrollbar ────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <!-- Header -->
+    <header class="header">
+      <div class="logo">
+        <div class="logo-eyebrow">Bulk Image Converter</div>
+        <div class="logo-title">WebP <span class="accent">Forge</span></div>
+      </div>
+      <div class="header-badge">
+        <div class="badge-dot"></div>
+        <div class="badge-text">CLIENT-SIDE ONLY — IMAGES NEVER LEAVE YOUR DEVICE</div>
+      </div>
+    </header>
+
+    <!-- Toolbar -->
+    <div class="toolbar">
+      <!-- Quality -->
+      <div class="quality-pill">
+        <span class="quality-label">Quality</span>
+        <input type="range" id="qualitySlider" min="50" max="100" value="90">
+        <div class="quality-readout">
+          <span class="quality-number" id="qualityNum">90</span>
+          <span class="quality-pct">%</span>
+        </div>
+        <span class="quality-tag" id="qualityTag">MAX</span>
+      </div>
+
+      <!-- Convert -->
+      <button class="btn btn-convert" id="convertBtn" disabled>
+        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+        </svg>
+        Convert All
+      </button>
+
+      <!-- Download ZIP -->
+      <button class="btn btn-zip" id="downloadAllBtn" disabled>
+        <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+        </svg>
+        <span id="downloadAllLabel">Download ZIP</span>
+      </button>
+
+      <!-- Clear -->
+      <button class="btn btn-ghost" id="clearBtn" disabled>
+        <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+        </svg>
+        Clear All
+      </button>
+
+      <div class="spacer"></div>
+
+      <!-- Stats -->
+      <div class="stats-strip" id="statsStrip" style="display:none">
+        <div class="stat-cell">
+          <div class="stat-val" id="sTotal">0</div>
+          <div class="stat-lbl">Files</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-val" id="sDone">0</div>
+          <div class="stat-lbl">Done</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-val" id="sSaved">—</div>
+          <div class="stat-lbl">Saved</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-val" id="sPct">—</div>
+          <div class="stat-lbl">Avg Reduction</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Global progress -->
+    <div class="global-progress" id="globalProgress">
+      <div class="global-progress-fill" id="globalProgressFill"></div>
+    </div>
+
+    <!-- Drop zone -->
+    <div class="dropzone" id="dropzone">
+      <div class="dropzone-glow"></div>
+      <div class="dz-icon">
+        <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+        </svg>
+      </div>
+      <div class="dz-title">Drop images here to convert</div>
+      <div class="dz-sub">or click anywhere to browse — up to 50 files at once</div>
+      <div class="dz-formats">
+        <span class="fmt-tag">JPG</span>
+        <span class="fmt-tag">PNG</span>
+        <span class="fmt-tag">GIF</span>
+        <span class="fmt-tag">BMP</span>
+        <span class="fmt-tag">TIFF</span>
+        <span class="fmt-tag">WEBP</span>
+      </div>
+      <input type="file" id="fileInput" accept="image/jpeg,image/png,image/gif,image/bmp,image/tiff,image/webp" multiple>
+    </div>
+
+    <!-- Image grid -->
+    <div id="gridSection">
+      <div class="grid-header">
+        <div class="grid-label">Image Queue</div>
+        <div class="grid-count" id="gridCount">0 files</div>
+      </div>
+      <div class="grid" id="grid"></div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <div class="footer-text">All processing is done <strong>locally in your browser</strong> via the Canvas API. Zero data sent anywhere.</div>
+      <div class="footer-text">WebP Forge &mdash; 2024</div>
+    </footer>
+
+  </div>
+
+  <script>
+    /* ─────────────── State ────────────────────────────────── */
+    let images = [];
+    let uid = 0;
+    let converting = false;
+
+    /* ─────────────── DOM refs ─────────────────────────────── */
+    const dropzone        = document.getElementById('dropzone');
+    const fileInput       = document.getElementById('fileInput');
+    const grid            = document.getElementById('grid');
+    const gridSection     = document.getElementById('gridSection');
+    const gridCount       = document.getElementById('gridCount');
+    const convertBtn      = document.getElementById('convertBtn');
+    const downloadAllBtn  = document.getElementById('downloadAllBtn');
+    const downloadAllLbl  = document.getElementById('downloadAllLabel');
+    const clearBtn        = document.getElementById('clearBtn');
+    const qualitySlider   = document.getElementById('qualitySlider');
+    const qualityNum      = document.getElementById('qualityNum');
+    const qualityTag      = document.getElementById('qualityTag');
+    const statsStrip      = document.getElementById('statsStrip');
+    const sTotal          = document.getElementById('sTotal');
+    const sDone           = document.getElementById('sDone');
+    const sSaved          = document.getElementById('sSaved');
+    const sPct            = document.getElementById('sPct');
+    const globalProgress  = document.getElementById('globalProgress');
+    const globalProgressFill = document.getElementById('globalProgressFill');
+
+    /* ─────────────── Quality slider ───────────────────────── */
+    qualitySlider.addEventListener('input', () => {
+      const v = +qualitySlider.value;
+      qualityNum.textContent = v;
+      if (v === 100) qualityTag.classList.add('show');
+      else           qualityTag.classList.remove('show');
+    });
+
+    /* ─────────────── Drop zone ────────────────────────────── */
+    dropzone.addEventListener('click', () => fileInput.click());
+
+    dropzone.addEventListener('dragover', e => {
+      e.preventDefault();
+      dropzone.classList.add('drag-over');
+    });
+    ['dragleave', 'dragend'].forEach(evt =>
+      dropzone.addEventListener(evt, () => dropzone.classList.remove('drag-over'))
+    );
+    dropzone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropzone.classList.remove('drag-over');
+      ingestFiles(e.dataTransfer.files);
+    });
+    fileInput.addEventListener('change', () => {
+      ingestFiles(fileInput.files);
+      fileInput.value = '';
+    });
+
+    /* ─────────────── File ingestion ───────────────────────── */
+    const ACCEPTED = new Set(['image/jpeg','image/png','image/gif','image/bmp','image/tiff','image/webp']);
+
+    function ingestFiles(fileList) {
+      let added = 0;
+      Array.from(fileList).forEach(file => {
+        if (!ACCEPTED.has(file.type)) return;
+        const id = uid++;
+        const img = {
+          id,
+          file,
+          name: file.name,
+          origSize: file.size,
+          preview: URL.createObjectURL(file),
+          status: 'queued',
+          blob: null,
+          webpSize: null,
+        };
+        images.push(img);
+        appendCard(img, images.length - 1);
+        added++;
+      });
+      if (added) syncUI();
+    }
+
+    /* ─────────────── Card rendering ──────────────────────── */
+    function appendCard(img, idx) {
+      gridSection.style.display = 'block';
+
+      const card = document.createElement('div');
+      card.id = `card-${img.id}`;
+      card.className = 'card status-queued';
+      card.style.animationDelay = `${(idx % 8) * 35}ms`;
+
+      card.innerHTML = `
+        <div class="card-thumb-wrap">
+          <img class="card-thumb" src="${esc(img.preview)}" alt="${esc(img.name)}" loading="lazy">
+          <div class="card-overlay">
+            <svg class="spinner" viewBox="0 0 36 36">
+              <circle class="spinner-track" cx="18" cy="18" r="14"/>
+              <circle class="spinner-fill" cx="18" cy="18" r="14"/>
+            </svg>
+          </div>
+          <div class="card-done-flash"></div>
+        </div>
+        <div class="card-body">
+          <div class="card-name" title="${esc(img.name)}">${esc(truncate(img.name, 26))}</div>
+          <div class="card-row">
+            <div class="card-sizes" id="sizes-${img.id}">${fmt(img.origSize)}</div>
+            <div class="status-chip chip-queued" id="chip-${img.id}">
+              <div class="status-dot"></div>
+              <span>Queued</span>
+            </div>
+          </div>
+          <div class="savings-badge" id="saving-${img.id}"></div>
+        </div>
+        <div class="card-foot">
+          <button class="btn-dl-card" onclick="dlSingle(${img.id})">↓ Download</button>
+        </div>
+      `;
+
+      grid.appendChild(card);
+    }
+
+    function refreshCard(img) {
+      const card = document.getElementById(`card-${img.id}`);
+      if (!card) return;
+
+      // Update class
+      card.className = `card status-${img.status}`;
+
+      // Status chip
+      const chip = document.getElementById(`chip-${img.id}`);
+      if (chip) {
+        const labels = { queued: 'Queued', converting: 'Converting', done: 'Done', error: 'Error' };
+        chip.className = `status-chip chip-${img.status}`;
+        chip.innerHTML = `<div class="status-dot"></div><span>${labels[img.status] || img.status}</span>`;
+      }
+
+      // Sizes + savings
+      if (img.status === 'done' && img.webpSize !== null) {
+        const sizesEl = document.getElementById(`sizes-${img.id}`);
+        if (sizesEl) {
+          sizesEl.innerHTML = `${fmt(img.origSize)}<span class="size-arrow">→</span><span class="size-new">${fmt(img.webpSize)}</span>`;
+        }
+
+        const saved = img.origSize - img.webpSize;
+        const pct   = ((saved / img.origSize) * 100).toFixed(1);
+        const savEl = document.getElementById(`saving-${img.id}`);
+        if (savEl) {
+          if (saved >= 0) {
+            savEl.textContent = `▼ ${pct}% smaller`;
+            savEl.className = 'savings-badge savings-pos show';
+          } else {
+            savEl.textContent = `▲ ${Math.abs(pct)}% larger`;
+            savEl.className = 'savings-badge savings-neg show';
+          }
+        }
+
+        // Brief green flash
+        card.classList.add('just-done');
+        setTimeout(() => card.classList.remove('just-done'), 600);
+      }
+    }
+
+    /* ─────────────── Conversion ───────────────────────────── */
+    async function convertAll() {
+      if (converting) return;
+      converting = true;
+      convertBtn.disabled = true;
+
+      const quality  = +qualitySlider.value / 100;
+      const queued   = images.filter(i => i.status === 'queued');
+      const total    = queued.length;
+      let processed  = 0;
+
+      globalProgress.classList.add('active');
+      globalProgressFill.style.width = '0%';
+
+      const BATCH = 4;
+      for (let i = 0; i < queued.length; i += BATCH) {
+        const batch = queued.slice(i, i + BATCH);
+        await Promise.all(batch.map(img =>
+          convertOne(img, quality).then(() => {
+            processed++;
+            globalProgressFill.style.width = `${(processed / total) * 100}%`;
+            syncStats();
+          })
+        ));
+      }
+
+      globalProgress.classList.remove('active');
+      setTimeout(() => { globalProgressFill.style.width = '0%'; }, 400);
+
+      converting = false;
+      syncUI();
+    }
+
+    function convertOne(img, quality) {
+      return new Promise(resolve => {
+        img.status = 'converting';
+        refreshCard(img);
+
+        const image = new Image();
+        image.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width  = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(image, 0, 0);
+
+          canvas.toBlob(blob => {
+            if (blob) {
+              img.blob    = blob;
+              img.webpSize = blob.size;
+              img.status  = 'done';
+            } else {
+              img.status = 'error';
+            }
+            refreshCard(img);
+            resolve();
+          }, 'image/webp', quality);
+        };
+        image.onerror = () => {
+          img.status = 'error';
+          refreshCard(img);
+          resolve();
+        };
+        image.src = img.preview;
+      });
+    }
+
+    /* ─────────────── Downloads ────────────────────────────── */
+    function dlSingle(id) {
+      const img = images.find(i => i.id === id);
+      if (!img || !img.blob) return;
+      const base = img.name.replace(/\.[^/.]+$/, '');
+      saveAs(img.blob, base + '.webp');
+    }
+
+    async function dlAll() {
+      const done = images.filter(i => i.status === 'done' && i.blob);
+      if (!done.length) return;
+
+      downloadAllBtn.disabled = true;
+      downloadAllLbl.textContent = 'Zipping…';
+
+      const zip = new JSZip();
+      done.forEach(img => {
+        const base = img.name.replace(/\.[^/.]+$/, '');
+        zip.file(base + '.webp', img.blob);
+      });
+
+      const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 1 } });
+      saveAs(zipBlob, 'webp-forge-export.zip');
+
+      downloadAllBtn.disabled = false;
+      downloadAllLbl.textContent = 'Download ZIP';
+    }
+
+    function clearAll() {
+      images.forEach(i => URL.revokeObjectURL(i.preview));
+      images = [];
+      grid.innerHTML = '';
+      gridSection.style.display = 'none';
+      syncUI();
+    }
+
+    /* ─────────────── UI sync ──────────────────────────────── */
+    function syncUI() {
+      const hasAny    = images.length > 0;
+      const hasQueued = images.some(i => i.status === 'queued');
+      const hasDone   = images.some(i => i.status === 'done');
+
+      convertBtn.disabled    = !hasQueued || converting;
+      downloadAllBtn.disabled = !hasDone;
+      clearBtn.disabled      = !hasAny;
+      gridCount.textContent  = `${images.length} file${images.length !== 1 ? 's' : ''}`;
+      statsStrip.style.display = hasAny ? 'flex' : 'none';
+      syncStats();
+    }
+
+    function syncStats() {
+      const total     = images.length;
+      const doneImgs  = images.filter(i => i.status === 'done');
+      const done      = doneImgs.length;
+      const origTotal = doneImgs.reduce((s, i) => s + i.origSize, 0);
+      const webpTotal = doneImgs.reduce((s, i) => s + i.webpSize, 0);
+      const saved     = origTotal - webpTotal;
+      const avgPct    = origTotal > 0 ? ((saved / origTotal) * 100).toFixed(1) : null;
+
+      sTotal.textContent = total;
+      sDone.textContent  = done;
+      sDone.className    = done > 0 ? 'stat-val highlight' : 'stat-val';
+      sSaved.textContent = done > 0 ? fmt(Math.abs(saved)) : '—';
+      sPct.textContent   = avgPct !== null ? (saved >= 0 ? `-${avgPct}%` : `+${Math.abs(avgPct)}%`) : '—';
+    }
+
+    /* ─────────────── Event wiring ─────────────────────────── */
+    convertBtn.addEventListener('click', convertAll);
+    downloadAllBtn.addEventListener('click', dlAll);
+    clearBtn.addEventListener('click', clearAll);
+    window.dlSingle = dlSingle;  // expose for inline onclick
+
+    /* ─────────────── Utilities ────────────────────────────── */
+    function fmt(bytes) {
+      if (bytes === null || bytes === undefined) return '—';
+      if (bytes < 1024)            return `${bytes} B`;
+      if (bytes < 1024 * 1024)     return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function truncate(str, max) {
+      if (str.length <= max) return str;
+      const dot = str.lastIndexOf('.');
+      if (dot > 0) {
+        const ext  = str.slice(dot);
+        const base = str.slice(0, dot);
+        return base.slice(0, max - ext.length - 1) + '…' + ext;
+      }
+      return str.slice(0, max - 1) + '…';
+    }
+
+    function esc(str) {
+      return String(str)
+        .replace(/&/g,'&amp;')
+        .replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;')
+        .replace(/"/g,'&quot;')
+        .replace(/'/g,'&#39;');
+    }
+  </script>
+</body>
+</html>
